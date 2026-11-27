@@ -24,8 +24,9 @@ import {
 import { tryCatch } from '@repo/utils'
 import { join } from 'node:path'
 import { erc20Abi } from 'viem'
-import { getBalance, readContract } from 'viem/actions'
+import { getBalance, getChainId, readContract } from 'viem/actions'
 
+import { ARC_CIRBTC_USDC_MARKET, arcGasReserve } from './arc'
 import { loadConfig } from './config'
 import { createApiCandidateSource, discoverCandidates } from './discovery/borrowers'
 import { CandidatesApiRefusedError } from './errors'
@@ -57,10 +58,21 @@ async function main() {
     chainId: config.chainId,
     liquidator: eoa,
     callback: config.executooorAddress,
-    morpho: config.morpho
+    morpho: config.morpho,
+    ...(config.arcExecution && { broadcast: config.arcExecution.broadcast })
   })
 
   const client = createDeploylessClient(config)
+  if (config.arcExecution) {
+    const checkArcRpc = async (rpcUrl: string, name: string) => {
+      const endpoint = createDeploylessClient({ chain: config.chain, rpcUrl })
+      if ((await getChainId(endpoint)) !== config.chainId) {
+        throw new Error(`${name} is not connected to Arc mainnet (5042)`)
+      }
+    }
+    await checkArcRpc(config.rpcUrl, 'RPC_URL')
+    if (config.rpcUrlFallback) await checkArcRpc(config.rpcUrlFallback, 'RPC_URL_FALLBACK')
+  }
   await assertContractDeployed(
     client,
     config.executooorAddress,
@@ -149,6 +161,9 @@ async function main() {
     maxRouteImpactBps: config.quoting.maxRouteImpactBps,
     unwrappers,
     excludeCollaterals: config.venues.excludeCollaterals,
+    ...(config.arcExecution && {
+      loanReserve: arcGasReserve(config.kernel.maxSpendWei) + config.arcExecution.minProfitUsdc
+    }),
     logger
   })
 
@@ -164,7 +179,17 @@ async function main() {
     healthFactorLte: config.discovery.healthFactorLte
   })
   const resolveParams = createMarketParamsResolver(multicallIdToMarketParams(client, config.morpho))
-  const discover = () => discoverCandidates(fetchPage, resolveParams, { logger })
+  if (
+    config.arcExecution &&
+    !(await resolveParams([ARC_CIRBTC_USDC_MARKET])).has(ARC_CIRBTC_USDC_MARKET)
+  ) {
+    throw new Error('Arc cirBTC/USDC market did not resolve on Morpho Blue')
+  }
+  const discover = () =>
+    discoverCandidates(fetchPage, resolveParams, {
+      logger,
+      ...(config.arcExecution && { market: ARC_CIRBTC_USDC_MARKET })
+    })
 
   // Startup discovery self-check: a refused request (bad key or URL) is fatal, since no retry fixes it
   // and the bot would otherwise run healthy while discovering nothing. Other failures retry per reading.

@@ -1,4 +1,7 @@
-# morpho-bots
+# Morpho Arc Liquidation Bot
+
+Arc mainnet adaptation of the Morpho Blue reference bot. Start with the
+[Arc operating guide](./bots/blue-liquidation/ARC.md). The upstream workspace is included below.
 
 Offchain Morpho bots — reallocators, liquidation monitors, market makers, and similar — and the
 shared packages they consume. Every bot is a long-running program that holds a key, signs

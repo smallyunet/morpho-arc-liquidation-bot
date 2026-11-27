@@ -5,8 +5,11 @@ import type { Address, Chain, Hex } from 'viem'
 import { Executor } from '@repo/contracts'
 import { parseKernelSettings } from '@repo/kit'
 import { tryCatch } from '@repo/utils'
-import { defineChain, getAddress, isAddress, isHex } from 'viem'
+import { join } from 'node:path'
+import { defineChain, getAddress, isAddress, isHex, parseUnits } from 'viem'
 import { base } from 'viem/chains'
+
+import { ARC_MORPHO, arc } from './arc'
 
 // Enabled venues are inferred from which venue API keys are present in env. The 0x/1inch/LiFi quoting
 // adapters + the venue selector live in `@repo/swaps`.
@@ -46,6 +49,11 @@ const WORLD_VALID_MS = 30_000
 // Onchain validation of the Morpho + Executor addresses (getCode) lands at startup. loadConfig
 // fails loud for any CHAIN_ID not present here.
 const CHAIN_MAP: Record<number, ChainConfig> = {
+  [arc.id]: {
+    chain: arc,
+    morpho: getAddress(ARC_MORPHO),
+    worldValidMs: WORLD_VALID_MS
+  },
   [base.id]: {
     chain: base,
     morpho: getAddress('0xBBBBBbbBBb9cC5e90e3b3Af64bdAF62C37EEFFCb'),
@@ -168,6 +176,8 @@ export type Config = {
   rpcUrl: string
   rpcUrlFallback: string | undefined
   liquidatorPrivateKey: Hex
+  /** Arc starts in simulation mode until explicitly armed. */
+  arcExecution?: { broadcast: boolean; minProfitUsdc: bigint }
   executooorAddress: Address
   /** Borrower-candidate discovery (the Morpho API's blue liquidation-candidates endpoint). */
   discovery: DiscoveryConfig
@@ -299,6 +309,19 @@ function urlEnv(env: Env, name: string): string | undefined {
   return raw
 }
 
+function parseArcExecution(env: Env): NonNullable<Config['arcExecution']> {
+  const minProfit = env.ARC_MIN_PROFIT_USDC?.trim() ?? '1'
+  if (!/^\d+(?:\.\d{1,6})?$/.test(minProfit)) {
+    throw new Error(
+      'ARC_MIN_PROFIT_USDC must be a nonnegative USDC amount with at most six decimals'
+    )
+  }
+  return {
+    broadcast: boolEnv(env, 'ARC_BROADCAST', false),
+    minProfitUsdc: parseUnits(minProfit, 6)
+  }
+}
+
 /**
  * Reads the full env table into a typed, validated {@link Config}. Throws on any missing
  * required var, malformed value, or unknown `CHAIN_ID` — the bot must fail loud at startup
@@ -418,9 +441,13 @@ export function loadConfig(
     )
   }
 
+  const arcExecution = chainId === arc.id ? parseArcExecution(env) : undefined
+  const kernel = parseKernelSettings(env, chainConfig.chain, { spendBounds: 'fee-cap' })
+
   return {
     chainId,
     chain: chainConfig.chain,
+    ...(arcExecution && { arcExecution }),
     morpho: chainConfig.morpho,
     worldValidMs: chainConfig.worldValidMs,
     rpcUrl,
@@ -431,7 +458,10 @@ export function loadConfig(
     venues,
     probe,
     quoting,
-    kernel: parseKernelSettings(env, chainConfig.chain, { spendBounds: 'fee-cap' }),
+    kernel:
+      arcExecution?.broadcast === false
+        ? { ...kernel, stateDirectory: join(kernel.stateDirectory, 'simulation') }
+        : kernel,
     logLevel
   }
 }

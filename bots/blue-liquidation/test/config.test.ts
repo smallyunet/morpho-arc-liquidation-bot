@@ -20,6 +20,7 @@ function baseEnv(overrides: Record<string, string | undefined> = {}): Record<str
     FINALITY_1: 'safe',
     FINALITY_10: 'safe',
     FINALITY_4663: 'safe',
+    FINALITY_5042: 'finalized',
     FINALITY_8453: 'safe',
     RPC_URL: 'https://base.example',
     LIQUIDATOR_PRIVATE_KEY: KEY,
@@ -78,6 +79,36 @@ describe('loadConfig', () => {
     expect(config.venues.enabled).toEqual(['0x'])
     expect(config.venues.excludeCollaterals).toEqual([])
     expect(config.venues.zeroxBaseUrl).toBeUndefined()
+  })
+
+  it('uses the Arc Morpho singleton and defaults to simulation with USDC gas', () => {
+    const config = loadConfig(baseEnv({ CHAIN_ID: '5042' }))
+    expect(config.morpho).toBe('0x34CD04070dD72b14E241112F6d83812Df5Af7fCD')
+    expect(config.chain.nativeCurrency).toMatchObject({ symbol: 'USDC', decimals: 18 })
+    expect(config.kernel.finality).toBe('finalized')
+    expect(config.kernel.stateDirectory).toBe('/var/lib/kernel/simulation')
+    expect(config.arcExecution).toStrictEqual({ broadcast: false, minProfitUsdc: 1_000_000n })
+    expect(loadConfig(baseEnv()).arcExecution).toBeUndefined()
+  })
+
+  it('accepts explicit Arc broadcast and integer micro-USDC profit units', () => {
+    const config = loadConfig(
+      baseEnv({
+        CHAIN_ID: '5042',
+        ARC_BROADCAST: 'true',
+        ARC_MIN_PROFIT_USDC: '2.000001'
+      })
+    )
+    expect(config.arcExecution).toStrictEqual({ broadcast: true, minProfitUsdc: 2_000_001n })
+    expect(config.kernel.stateDirectory).toBe('/var/lib/kernel')
+    expect(() =>
+      loadConfig(
+        baseEnv({
+          CHAIN_ID: '5042',
+          ARC_MIN_PROFIT_USDC: '0.0000001'
+        })
+      )
+    ).toThrow(/ARC_MIN_PROFIT_USDC/)
   })
 
   it('resolves the Robinhood chain with its own (non-canonical) Morpho singleton', () => {

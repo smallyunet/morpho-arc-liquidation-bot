@@ -20,6 +20,7 @@ export type PrepareDeps = Readonly<{
   executor: Address
   encode: (market: MarketParams, borrower: Address, seizedAssets: bigint, swap: SwapPlan) => Hex
   simulate: (data: Hex) => Promise<SimulateResult>
+  simulateOnly?: boolean
   stats: TickStats
   logger: Logger
 }>
@@ -54,6 +55,7 @@ export const preparePosition = async (
   }
   deps.stats.add({ ok: 1 })
   deps.logger.info('simulate.ok', fields)
+  if (deps.simulateOnly) return skip('simulation_only', true)
   return {
     ok: true,
     steps: [{ kind: 'tx', payload: { kind: 'tx', to: deps.executor, data, value: 0n } }]

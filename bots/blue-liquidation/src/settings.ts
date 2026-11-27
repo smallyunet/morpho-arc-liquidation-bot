@@ -26,6 +26,7 @@ const settingsSchema = z.strictObject({
   /** Names this run in its intent ids, so a restart's acts never collide with an earlier run's. */
   runId: z.string().regex(/^[A-Za-z0-9][A-Za-z0-9_-]*$/),
   chainId: count,
+  simulateOnly: z.boolean().optional(),
   /** The liquidating EOA's address, which also receives each liquidation's sweep. */
   account: checksummed,
   executor: checksummed,
@@ -87,6 +88,7 @@ export const liquidatorSettings = (
   return parseLiquidatorSettings({
     runId: run.runId,
     chainId: config.chainId,
+    ...(config.arcExecution && { simulateOnly: !config.arcExecution.broadcast }),
     account: run.account,
     executor: config.executooorAddress,
     morpho: config.morpho,

@@ -64,3 +64,6 @@ tools/realtime-app/AGENTS.md
 # Devin local overrides (not shared)
 .devin/config.local.json
 __pycache__/
+
+# Arc liquidator local ledger and journals
+/bots/blue-liquidation/state/

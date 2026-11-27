@@ -5,6 +5,7 @@ import { createLogger } from '@repo/kit'
 import { MethodNotFoundRpcError } from 'viem'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
+import { arcGasReserve } from '../src/arc'
 import { loadConfig } from '../src/config'
 import { SettingsMismatchError } from '../src/errors'
 import { LIQUIDATOR_GRAPH } from '../src/graph'
@@ -58,6 +59,31 @@ const kernelOn = (chainId: number) => {
 
 describe('liquidatorKernel', () => {
   afterEach(() => vi.restoreAllMocks())
+
+  it('blocks Arc simulation-mode recovery from signing or broadcasting', async () => {
+    const { account, live, settings } = kernelOn(5042)
+    expect(settings.simulateOnly).toBe(true)
+    await expect(
+      live.effects.signTx(
+        { kind: 'tx', to: account.address, data: '0x', value: 0n },
+        {
+          nonce: 0,
+          level: 1,
+          kind: 'fill',
+          fee: live.config.feeReserve,
+          recoveryFee: live.config.feeReserve
+        },
+        guard
+      )
+    ).rejects.toThrow(/cannot sign/)
+    await expect(live.effects.broadcast('0x', guard)).resolves.toBe('rejected')
+  })
+
+  it('rounds native gas costs up to the nearest micro-USDC', () => {
+    expect(arcGasReserve(0n)).toBe(0n)
+    expect(arcGasReserve(10n ** 18n)).toBe(1_000_000n)
+    expect(arcGasReserve(10n ** 12n + 1n)).toBe(2n)
+  })
 
   // Robinhood's estimate folds in L1 data cost, so a self-send there estimates above 21,000.
   it.each([

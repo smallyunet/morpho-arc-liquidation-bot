@@ -1,6 +1,6 @@
 import type { Chain } from 'viem'
 
-import { base, mainnet } from 'viem/chains'
+import { arc, base, mainnet } from 'viem/chains'
 
 import { MissingBlockTimeError } from './errors'
 
@@ -13,6 +13,7 @@ const ROBINHOOD_CHAIN_ID = 4663
 export const BLOCK_TIME_MS: ReadonlyMap<number, number> = new Map([
   [mainnet.id, 12_000],
   [base.id, 200],
+  [arc.id, 500],
   [ROBINHOOD_CHAIN_ID, 100]
 ])
 

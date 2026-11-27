@@ -128,6 +128,29 @@ describe('discoverCandidates', () => {
     })
   })
 
+  it('only resolves and returns positions in the configured market', async () => {
+    const loan = getAddress('0x5555555555555555555555555555555555555555')
+    const calls: Hex[][] = []
+    const fetchPage: FetchCandidatePage = async () => ({
+      data: [row(MARKET, BORROWER), row(MARKET_2, BORROWER_2)],
+      cursor: null
+    })
+    const resolve = resolver({ [MARKET]: params(loan), [MARKET_2]: params(loan) })
+    const discovered = await discoverCandidates(
+      fetchPage,
+      async ids => {
+        calls.push([...ids])
+        return resolve(ids)
+      },
+      { logger, market: MARKET }
+    )
+    expect(calls).toEqual([[MARKET]])
+    expect(discovered).toEqual({
+      candidates: [{ marketParams: params(loan), borrower: getAddress(BORROWER) }],
+      complete: true
+    })
+  })
+
   it('is not complete when it could not read a row', async () => {
     const loan = getAddress('0x5555555555555555555555555555555555555555')
     const fetchPage: FetchCandidatePage = async () => ({

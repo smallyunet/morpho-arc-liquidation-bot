@@ -87,6 +87,16 @@ describe('preparing a liquidation', () => {
     expect(simulated).toStrictEqual(['0xabcd'])
   })
 
+  it('records a successful simulation without yielding a transaction in simulation mode', async () => {
+    const { deps: d, stats } = deps({ simulateOnly: true })
+    expect(await preparePosition(request(), d)).toStrictEqual({
+      ok: false,
+      reason: 'simulation_only',
+      backoff: true
+    })
+    expect(stats.flush()).toMatchObject({ ok: 1 })
+  })
+
   it('backs the position off after a reverted simulation', async () => {
     const { deps: d } = deps({
       simulate: async () => ({ status: 'revert' as const, reason: 'nope' })

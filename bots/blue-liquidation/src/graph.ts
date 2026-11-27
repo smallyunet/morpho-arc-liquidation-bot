@@ -141,6 +141,7 @@ const declare = defineBot(LIQUIDATOR_GRAPH, (b, { settings, deps }: Declared) =>
             recipient: settings.account
           }),
         simulate: deps.simulate,
+        simulateOnly: settings.simulateOnly ?? false,
         stats,
         logger
       })

@@ -31,8 +31,9 @@ export function composeQuoting(deps: {
   unwrappers: readonly Unwrapper[]
   excludeCollaterals: readonly Address[]
   logger: Logger
+  loanReserve?: bigint
 }): { quoteFor: (plan: LiquidationPlan, out: LensOut, label: string) => Promise<QuoteOutcome> } {
-  const { selector, excludeCollaterals, logger, ...rest } = deps
+  const { selector, excludeCollaterals, logger, loanReserve = 0n, ...rest } = deps
   const { quoteFor: quoteRequest } = composeMultiVenueQuoting({
     ...rest,
     // The composer owns the probe refresh: it runs after unwrap resolution so probes price the
@@ -61,9 +62,8 @@ export function composeQuoting(deps: {
         loanToken: out.params.loanToken,
         amountIn: plan.seizedAssets,
         referenceAmountOut: expectedLoanOut(plan, out),
-        // Break-even, straight off the plan: the loan assets `liquidate` will pull for this seize,
-        // including the shares round-trip Blue settles through.
-        minAcceptableAmountOut: plan.impliedRepaidAssets,
+        // The plan accounts for Blue's share rounding. Arc adds a gas and profit buffer in USDC.
+        minAcceptableAmountOut: plan.impliedRepaidAssets + loanReserve,
         id: label
       })
     }

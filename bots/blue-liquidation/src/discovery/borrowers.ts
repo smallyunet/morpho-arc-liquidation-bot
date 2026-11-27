@@ -135,9 +135,15 @@ export async function discoverBorrowerIds(
 export async function discoverCandidates(
   fetchPage: FetchCandidatePage,
   resolveParams: MarketParamsResolver,
-  deps: { logger: Logger; maxPages?: number; maxCandidates?: number }
+  deps: { logger: Logger; maxPages?: number; maxCandidates?: number; market?: Hex }
 ): Promise<{ candidates: BorrowerCandidate[]; complete: boolean }> {
-  const { pairs, rawRows, malformed, complete } = await discoverBorrowerIds(fetchPage, deps)
+  const {
+    pairs: discovered,
+    rawRows,
+    malformed,
+    complete
+  } = await discoverBorrowerIds(fetchPage, deps)
+  const pairs = deps.market ? discovered.filter(pair => pair.marketId === deps.market) : discovered
   const marketIds = [...new Set(pairs.map(pair => pair.marketId))]
   const resolved = await resolveParams(marketIds)
   const unresolved = marketIds.filter(id => !resolved.has(id))

@@ -70,7 +70,7 @@ export const liquidatorKernel = (
   const { config, account, logger } = options
   if (config.chain.id !== settings.chainId) throw new SettingsMismatchError('chainId')
   if (!isAddressEqual(account.address, settings.account)) throw new SettingsMismatchError('account')
-  return transactionKernelSpec({
+  const kernel = transactionKernelSpec({
     settings: { ...settings.kernel, stateDirectory: config.kernel.stateDirectory },
     limits: { ...limitsOf(settings), selector: EXECUTOR_SELECTOR },
     validator: validatorOf(settings),
@@ -85,4 +85,19 @@ export const liquidatorKernel = (
     effectTimeoutMs: KERNEL_EFFECT_TIMEOUT_MS,
     logger
   })
+  // A previously armed run may have pending transactions in its ledger. Also block the
+  // kernel's recovery effects so a simulation-only restart cannot sign or rebroadcast them.
+  if (config.arcExecution?.broadcast !== false) return kernel
+  return {
+    live: {
+      ...kernel.live,
+      effects: {
+        ...kernel.live.effects,
+        signTx: async () => {
+          throw new Error('Arc simulation mode cannot sign transactions')
+        },
+        broadcast: async (): Promise<'rejected'> => 'rejected'
+      }
+    }
+  }
 }
